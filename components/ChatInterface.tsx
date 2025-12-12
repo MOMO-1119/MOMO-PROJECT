@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { ChatMessage, PetPost, Category, PetProfile, CaseRecord, UserProfile, DiagnosisResult } from '../types';
 import { sendChatMessage, generatePetImage } from '../services/geminiService';
@@ -73,6 +72,62 @@ const SuggestionChips = ({
   );
 };
 
+// --- Extracted Components to prevent re-render issues ---
+
+const StickyProfileHeader = ({ 
+  activeProfile, 
+  profiles, 
+  onProfileClick, 
+  onSwitchProfile, 
+  onNewProfile 
+}: {
+  activeProfile: PetProfile | null,
+  profiles: PetProfile[],
+  onProfileClick: () => void,
+  onSwitchProfile: (p: PetProfile) => void,
+  onNewProfile: () => void
+}) => {
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  
+  if (!activeProfile) return null;
+  const displayAge = activeProfile.birthDate ? calculateAge(activeProfile.birthDate) : activeProfile.age;
+
+  return (
+    <div className="bg-orange-50 border-b border-orange-100 px-4 py-2 flex items-center justify-between text-sm text-orange-900 sticky top-0 z-20">
+       <div className="flex items-center space-x-3 overflow-hidden cursor-pointer hover:bg-orange-100 p-1 rounded-lg transition-colors flex-1" onClick={onProfileClick} title="查看档案详情">
+          {activeProfile.mediaUri ? (<img src={activeProfile.mediaUri} className="w-8 h-8 rounded-full border border-white shadow-sm object-cover" alt="avatar" />) : (<div className="w-8 h-8 rounded-full bg-orange-200 flex items-center justify-center text-orange-600 text-xs font-bold">{activeProfile.name[0] || activeProfile.type[0]}</div>)}
+          <div className="flex flex-col leading-tight"><span className="font-bold flex items-center">{activeProfile.name || '未命名'} <span className="ml-2 font-normal opacity-75 text-xs bg-orange-200/50 px-1.5 rounded-full">{activeProfile.breed}</span></span><span className="text-xs opacity-75">{displayAge} · {activeProfile.type}</span></div>
+       </div>
+       <div className="relative ml-2">
+         <button onClick={(e) => { e.stopPropagation(); setIsDropdownOpen(!isDropdownOpen); }} className="text-xs bg-white border border-orange-200 px-2 py-1 rounded-full hover:bg-orange-100 transition-colors flex items-center whitespace-nowrap">切换档案<svg className="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg></button>
+         {isDropdownOpen && (<><div className="fixed inset-0 z-40 cursor-default" onClick={() => setIsDropdownOpen(false)}></div><div className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-100 shadow-lg rounded-lg overflow-hidden z-50 animate-fade-in-down">{profiles.map(p => (<div key={p.id} onClick={(e) => { e.stopPropagation(); setIsDropdownOpen(false); onSwitchProfile(p); }} className={`px-4 py-2 hover:bg-orange-50 cursor-pointer flex items-center text-xs ${p.id === activeProfile.id ? 'bg-orange-50 font-bold' : 'text-gray-700'}`}>{p.name} ({p.breed})</div>))}<div onClick={(e) => { e.stopPropagation(); setIsDropdownOpen(false); onNewProfile(); }} className="px-4 py-2 hover:bg-orange-50 cursor-pointer text-orange-600 border-t border-gray-100 flex items-center">+ 新增档案</div></div></>)}
+       </div>
+    </div>
+  );
+};
+
+const NewCaseForm = ({
+  onCancel,
+  onSubmit
+}: {
+  onCancel: () => void,
+  onSubmit: (symptom: string, media: { uri: string, type: 'image' | 'video', file: File } | undefined) => void
+}) => {
+  const [symptom, setSymptom] = useState('');
+  const [media, setMedia] = useState<{ uri: string, type: 'image' | 'video', file: File } | null>(null);
+
+  return (
+    <div className="space-y-4">
+       <div><label className="block text-sm font-medium text-gray-700 mb-1">症状描述</label><textarea className="w-full border-gray-300 rounded-md shadow-sm p-2 text-sm focus:ring-orange-500 focus:border-orange-500 border" rows={4} placeholder="请描述新的症状..." value={symptom} onChange={(e) => setSymptom(e.target.value)} /></div>
+       <div className="flex items-center space-x-2"><label className="cursor-pointer bg-white border border-gray-300 rounded px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50">上传图片/视频<input type="file" className="hidden" accept="image/*,video/*" onChange={(e) => { if(e.target.files?.[0]) { const file = e.target.files[0]; const type = file.type.startsWith('video') ? 'video' : 'image'; const reader = new FileReader(); reader.onload = (ev) => setMedia({ uri: ev.target?.result as string, type, file }); reader.readAsDataURL(file); }}} /></label>{media && <span className="text-xs text-green-600">已选择 1 个文件</span>}</div>
+       {media && (<div className="relative inline-block w-full h-40 bg-black rounded-lg overflow-hidden">{media.type === 'image' ? (<img src={media.uri} className="w-full h-full object-contain" alt="preview" />) : (<video src={media.uri} className="w-full h-full object-contain" controls />)}<button onClick={() => setMedia(null)} className="absolute top-2 right-2 bg-red-600 text-white rounded-full p-1 shadow-sm"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button></div>)}
+       <div className="flex space-x-3 pt-4"><button onClick={onCancel} className="flex-1 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">取消</button><button onClick={() => onSubmit(symptom, media || undefined)} disabled={!symptom} className="flex-1 py-2 bg-orange-600 rounded-md text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50">提交咨询</button></div>
+    </div>
+  );
+};
+
+// --- Main Component ---
+
 const ChatInterface: React.FC<ChatInterfaceProps> = ({ 
     initialPrompt, 
     initialHistory, 
@@ -106,7 +161,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   const [profiles, setProfiles] = useState<PetProfile[]>([]);
   const [activeProfile, setActiveProfile] = useState<PetProfile | null>(null);
   const [profilesLoaded, setProfilesLoaded] = useState(false); 
-  const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
   
   // Case State - Local version of activeCaseId to manage updates
   const [activeCaseId, setActiveCaseId] = useState<string | undefined>(propActiveCaseId);
@@ -134,7 +188,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
 
   // Resize Logic (Horizontal)
   const getInitialWidth = () => {
-    return window.innerWidth * 0.33;
+    // Check if running in browser
+    if (typeof window !== 'undefined') {
+        return window.innerWidth * 0.33;
+    }
+    return 350; // default fallback
   };
 
   const [sidebarWidth, setSidebarWidth] = useState(getInitialWidth());
@@ -223,18 +281,15 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
       // A. Species Match (Base Score: 20)
       // Since we filtered, this is guaranteed 20 points for candidates
       score += 20;
-      // reasons.push('同物种(20)');
 
       // B. Breed Match (Weighted: 30)
       if (profileOverride && tags.includes(profileOverride.breed.toLowerCase())) {
          score += 30;
-         // reasons.push('同品种(30)');
       } else {
          // Maybe match breed from keywords if no active profile
          const hasBreedKeyword = lowerKeywords.some(k => tags.includes(k) && k !== profileOverride?.type);
          if(hasBreedKeyword && !profileOverride) {
              score += 30;
-             // reasons.push('同品种(30)');
          }
       }
 
@@ -249,7 +304,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
       const symptomScore = Math.min(50, keywordHits * 10); // 10 points per hit, max 50
       if (symptomScore > 0) {
          score += symptomScore;
-         // reasons.push(`症状(${symptomScore})`);
       }
 
       // Final Score Cap
@@ -365,15 +419,12 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     localStorage.setItem('last_active_profile_id', profile.id);
     
     // Pass the new 'profile' object directly to calculateMatches
-    // This ensures we use the just-saved profile for filtering, 
-    // solving the issue where 'activeProfile' state is stale.
     const initialMatches = calculateMatches(allPosts, [profile.type, profile.breed, profile.description], profile);
     setRelatedPosts(initialMatches);
   };
 
   const handleSwitchProfile = (profile: PetProfile) => {
     if (activeProfile?.id === profile.id) {
-       setIsProfileDropdownOpen(false);
        return;
     }
     setActiveProfile(profile);
@@ -384,9 +435,16 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     // Pass the new profile explicitly
     const initialMatches = calculateMatches(allPosts, [profile.type, profile.breed, profile.description], profile);
     setRelatedPosts(initialMatches);
-    setIsProfileDropdownOpen(false);
     setShowProfileDetail(false);
     setIsAddingRecord(false);
+  };
+
+  const handleNewProfileClick = () => {
+    setActiveProfile(null);
+    setShowProfileDetail(false);
+    // Clearing dropdown handled in subcomponent
+    setMessages([]);
+    setRelatedPosts([]);
   };
 
   const handleRequestLocation = () => {
@@ -845,38 +903,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     };
   }, [isResizing, isResizingVertical]);
 
-  const StickyProfileHeader = () => {
-    if (!activeProfile) return null;
-    const displayAge = activeProfile.birthDate ? calculateAge(activeProfile.birthDate) : activeProfile.age;
-
-    return (
-      <div className="bg-orange-50 border-b border-orange-100 px-4 py-2 flex items-center justify-between text-sm text-orange-900 sticky top-0 z-20">
-         <div className="flex items-center space-x-3 overflow-hidden cursor-pointer hover:bg-orange-100 p-1 rounded-lg transition-colors flex-1" onClick={() => { setShowProfileDetail(true); setIsAddingRecord(false); }} title="查看档案详情">
-            {activeProfile.mediaUri ? (<img src={activeProfile.mediaUri} className="w-8 h-8 rounded-full border border-white shadow-sm object-cover" alt="avatar" />) : (<div className="w-8 h-8 rounded-full bg-orange-200 flex items-center justify-center text-orange-600 text-xs font-bold">{activeProfile.name[0] || activeProfile.type[0]}</div>)}
-            <div className="flex flex-col leading-tight"><span className="font-bold flex items-center">{activeProfile.name || '未命名'} <span className="ml-2 font-normal opacity-75 text-xs bg-orange-200/50 px-1.5 rounded-full">{activeProfile.breed}</span></span><span className="text-xs opacity-75">{displayAge} · {activeProfile.type}</span></div>
-         </div>
-         <div className="relative ml-2">
-           <button onClick={(e) => { e.stopPropagation(); setIsProfileDropdownOpen(!isProfileDropdownOpen); }} className="text-xs bg-white border border-orange-200 px-2 py-1 rounded-full hover:bg-orange-100 transition-colors flex items-center whitespace-nowrap">切换档案<svg className="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg></button>
-           {isProfileDropdownOpen && (<><div className="fixed inset-0 z-40 cursor-default" onClick={() => setIsProfileDropdownOpen(false)}></div><div className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-100 shadow-lg rounded-lg overflow-hidden z-50 animate-fade-in-down">{profiles.map(p => (<div key={p.id} onClick={(e) => { e.stopPropagation(); handleSwitchProfile(p); }} className={`px-4 py-2 hover:bg-orange-50 cursor-pointer flex items-center text-xs ${p.id === activeProfile.id ? 'bg-orange-50 font-bold' : 'text-gray-700'}`}>{p.name} ({p.breed})</div>))}<div onClick={(e) => { e.stopPropagation(); setActiveProfile(null); setShowProfileDetail(false); setIsProfileDropdownOpen(false); setMessages([]); setRelatedPosts([]); }} className="px-4 py-2 hover:bg-orange-50 cursor-pointer text-orange-600 border-t border-gray-100 flex items-center">+ 新增档案</div></div></>)}
-         </div>
-      </div>
-    );
-  };
-  
-  const NewCaseForm = () => {
-    const [symptom, setSymptom] = useState('');
-    const [media, setMedia] = useState<{ uri: string, type: 'image' | 'video', file: File } | null>(null);
-
-    return (
-      <div className="space-y-4">
-         <div><label className="block text-sm font-medium text-gray-700 mb-1">症状描述</label><textarea className="w-full border-gray-300 rounded-md shadow-sm p-2 text-sm focus:ring-orange-500 focus:border-orange-500 border" rows={4} placeholder="请描述新的症状..." value={symptom} onChange={(e) => setSymptom(e.target.value)} /></div>
-         <div className="flex items-center space-x-2"><label className="cursor-pointer bg-white border border-gray-300 rounded px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50">上传图片/视频<input type="file" className="hidden" accept="image/*,video/*" onChange={(e) => { if(e.target.files?.[0]) { const file = e.target.files[0]; const type = file.type.startsWith('video') ? 'video' : 'image'; const reader = new FileReader(); reader.onload = (ev) => setMedia({ uri: ev.target?.result as string, type, file }); reader.readAsDataURL(file); }}} /></label>{media && <span className="text-xs text-green-600">已选择 1 个文件</span>}</div>
-         {media && (<div className="relative inline-block w-full h-40 bg-black rounded-lg overflow-hidden">{media.type === 'image' ? (<img src={media.uri} className="w-full h-full object-contain" alt="preview" />) : (<video src={media.uri} className="w-full h-full object-contain" controls />)}<button onClick={() => setMedia(null)} className="absolute top-2 right-2 bg-red-600 text-white rounded-full p-1 shadow-sm"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button></div>)}
-         <div className="flex space-x-3 pt-4"><button onClick={() => setIsAddingRecord(false)} className="flex-1 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">取消</button><button onClick={() => handleAddNewCase(symptom, media || undefined)} disabled={!symptom} className="flex-1 py-2 bg-orange-600 rounded-md text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50">提交咨询</button></div>
-      </div>
-    );
-  };
-
   return (
     <div ref={containerRef} className="flex h-[calc(100vh-64px)] overflow-hidden bg-white relative">
       <div style={{ width: sidebarWidth }} className="flex flex-col border-r border-gray-200 flex-shrink-0 relative bg-gray-50">
@@ -909,7 +935,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                      {isAddingRecord && (
                         <div className="mt-6 border-t pt-4">
                             <h3 className="font-bold mb-2">新增记录</h3>
-                             <NewCaseForm />
+                             <NewCaseForm 
+                                onCancel={() => setIsAddingRecord(false)}
+                                onSubmit={(s, m) => handleAddNewCase(s, m)}
+                             />
                         </div>
                     )}
                 </div>
@@ -919,7 +948,15 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           <div className="flex items-center space-x-2"><div className="bg-orange-100 p-2 rounded-lg"><span className="text-xl">🤖</span></div><div><h2 className="font-bold text-gray-800">AI 问诊室</h2><p className="text-xs text-gray-500">实时分析 · 智能匹配病例</p></div></div>
           <button onClick={onBack} className="p-2 hover:bg-gray-100 rounded-full text-gray-500 transition-colors"><svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" /></svg></button>
         </div>
-        <StickyProfileHeader />
+        
+        <StickyProfileHeader 
+          activeProfile={activeProfile}
+          profiles={profiles}
+          onProfileClick={() => { setShowProfileDetail(true); setIsAddingRecord(false); }}
+          onSwitchProfile={handleSwitchProfile}
+          onNewProfile={handleNewProfileClick}
+        />
+
         <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
           {messages.map((msg) => {
             if (msg.type === 'intake-card') { 

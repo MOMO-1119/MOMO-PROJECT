@@ -1,8 +1,15 @@
-
 import { GoogleGenAI, Type, Schema } from "@google/genai";
 import { DiagnosisResult, CaseRecord, PetProfile } from "../types";
 
-const apiKey = process.env.API_KEY;
+// Helper to safely access API Key without crashing if process is undefined
+const getApiKey = () => {
+  try {
+    return process.env.API_KEY;
+  } catch (e) {
+    console.error("Environment variable access failed:", e);
+    return undefined;
+  }
+};
 
 // Define the response schema for strict JSON output
 const diagnosisSchema: Schema = {
@@ -42,6 +49,7 @@ export const analyzePetHealth = async (
   promptText: string,
   mediaFile?: File
 ): Promise<DiagnosisResult> => {
+  const apiKey = getApiKey();
   if (!apiKey) {
     throw new Error("API Key is missing.");
   }
@@ -103,6 +111,7 @@ export const analyzePetHealth = async (
 
 // Generate AI Cover Image
 export const generatePetImage = async (prompt: string): Promise<string> => {
+  const apiKey = getApiKey();
   if (!apiKey) throw new Error("API Key missing");
   const ai = new GoogleGenAI({ apiKey });
 
@@ -195,6 +204,7 @@ export const sendChatMessage = async (
     treatment_steps: string[];
   };
 }> => {
+  const apiKey = getApiKey();
   if (!apiKey) throw new Error("API Key missing");
 
   const ai = new GoogleGenAI({ apiKey });
